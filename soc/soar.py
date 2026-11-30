@@ -128,8 +128,9 @@ def recevoir_alerte():
         # le blocage se répare tout seul. L'agent reste la source de vérité.
         if decision["action"] in ("bloquer", "deja_bloquee"):
             agent = agent_de(alerte.get("capteur"))
-            duree = decision["duree"] or int(playbook["regles"].get(alerte.get("gravite"),
-                    playbook["regles"].get(str(alerte.get("gravite")), {})).get("duree", 300))
+            regles = playbook["regles"]
+            regle = regles.get(alerte.get("gravite")) or regles.get(str(alerte.get("gravite")), {})
+            duree = decision["duree"] or int(regle.get("duree", 300))
             resultat = bloquer(agent, alerte["ip_source"], duree) if agent \
                 else "ECHEC (aucun agent)"
         delai = delai_ms(alerte.get("horodatage")) if resultat.startswith("OK") else None
