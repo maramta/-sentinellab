@@ -58,3 +58,23 @@
 
 **Problème** : l'extension Chrome de Claude n'est pas connectée, donc impossible de créer le dépôt GitHub moi-même. L'étudiant doit le créer à la main.
 - Clé SSH `~/.ssh/sentinellab_ed25519` générée sur l'hôte pour se connecter aux VM sans mot de passe.
+
+## 2026-11-30 (18h00 – 18h45) – Étape 5 (suite) et Étape 6 : déploiement et tests réels
+
+**Déploiement sur les VM**
+- `01_base.sh` sur soc (Python 3.13, Flask 3.1, nftables 1.1.3, open-vm-tools), puis 2 clones complets VMware (`cible`, `attaquant`) via `vmrun clone`. RAM : soc/cible 1024 Mo, attaquant 512 Mo.
+- `02_reseau.sh` : noms d'hôte + IP fixes .10/.20/.30, régénération de machine-id et des clés SSH d'hôte.
+- Code distribué par `git archive` + `tar` ; `.env` (token) copié sur soc et cible (droits 600).
+- `03_cible.sh` (Suricata + nginx + agent), `04_soc.sh` (SOAR), `05_attaquant.sh` (nmap, hydra). Services systemd actifs.
+- Code poussé sur GitHub : https://github.com/maramta/-sentinellab (le dépôt créé s'appelle « -sentinellab » avec un tiret).
+
+**Anomalies rencontrées et corrigées**
+1. APT bloqué sur le cdrom (pas de miroir réseau à l'install) → ajout des dépôts deb.debian.org. Capture : `captures/01_erreur_apt_cdrom.png`.
+2. DNS perdu au redémarrage (dhcpcd réécrit resolv.conf) → `/etc/resolv.conf.head`.
+3. Le SOC testait le port 22 de l'attaquant pour la santé → il déclenchait lui-même la règle « force brute SSH ». Remplacé par un ping ICMP.
+4. Désynchronisation SOC/agent (mémoire du SOC en avance sur le pare-feu) → réémission idempotente du blocage (PUT), l'agent fait foi.
+5. `import subprocess` oublié dans soar.py → le fil de surveillance plantait (machines affichées hors ligne). Corrigé.
+
+**Tests réels (voir tests.md)** : 17 tests OK (détection, blocage SSH en 326 ms, blocage scan en 133 ms, Nikto journalisé, liste blanche, protection du SOC, idempotence, déblocage manuel et automatique, santé parallèle, dashboard). T18 (CI GitHub Actions) : à vérifier dans l'onglet Actions.
+
+**Commits** : fix réseau, fix SOAR (subprocess + ping + anti-désync), scan nmap borné. Tête poussée sur main.
