@@ -1,0 +1,10 @@
+# Secrets : jamais dans Git (module 1)
+.env
+# Base de données générée à l'exécution
+*.db
+# Python
+__pycache__/
+.pytest_cache/
+*.pyc
+# Captures brutes non triées
+captures/brut/
