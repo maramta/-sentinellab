@@ -1,0 +1,14 @@
+[Unit]
+Description=SentinelLab - agent de la cible (webhook Suricata + API pare-feu)
+After=network-online.target suricata.service
+Wants=network-online.target
+
+[Service]
+# l'agent pilote nftables : il a besoin des droits root
+ExecStartPre=/bin/sh -c 'nft list table inet sentinel >/dev/null 2>&1 || nft -f /etc/sentinel/sentinel.nft'
+ExecStart=/usr/bin/python3 __DEPOT__/cible/agent.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

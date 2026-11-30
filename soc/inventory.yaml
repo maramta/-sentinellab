@@ -1,0 +1,16 @@
+# Inventaire = source de vérité des machines du labo (module 4)
+# « api » présent -> le SOC interroge /api/sante (pull) ; sinon simple test du port SSH.
+
+equipements:
+  - nom: soc
+    ip: 192.168.110.10
+    role: SOC (SOAR + dashboard)
+
+  - nom: cible
+    ip: 192.168.110.20
+    role: Serveur protégé (IDS Suricata + pare-feu nftables)
+    api: http://192.168.110.20:8080
+
+  - nom: attaquant
+    ip: 192.168.110.30
+    role: Simulation d'attaques (nmap, hydra)

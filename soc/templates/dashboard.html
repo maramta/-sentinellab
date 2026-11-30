@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SentinelLab – SOC</title>
+<style>
+  :root { --fond:#0f1419; --carte:#182028; --bord:#26313c; --texte:#e6edf3; --doux:#8b98a5;
+          --vert:#2ea043; --rouge:#f85149; --orange:#d29922; --bleu:#388bfd; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, Segoe UI, sans-serif; background:var(--fond); color:var(--texte); }
+  header { display:flex; justify-content:space-between; align-items:center; padding:14px 24px;
+           border-bottom:1px solid var(--bord); }
+  h1 { font-size:20px; margin:0; } h1 span { color:var(--doux); font-weight:400; font-size:14px; }
+  h2 { font-size:14px; text-transform:uppercase; letter-spacing:.06em; color:var(--doux); margin:0 0 10px; }
+  main { padding:20px 24px; display:grid; gap:18px; grid-template-columns: repeat(12, 1fr); }
+  .carte { background:var(--carte); border:1px solid var(--bord); border-radius:10px; padding:16px; }
+  .kpis { grid-column: span 12; display:grid; grid-template-columns:repeat(4,1fr); gap:18px; }
+  .kpi .val { font-size:34px; font-weight:700; margin-top:4px; } .kpi .lib { color:var(--doux); font-size:13px; }
+  .eqs { grid-column: span 12; display:grid; grid-template-columns:repeat(3,1fr); gap:18px; }
+  .eq .nom { font-weight:700; font-size:16px; } .eq .ip { color:var(--doux); font-family:monospace; }
+  .pastille { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; }
+  .ok { background:var(--vert); } .ko { background:var(--rouge); }
+  .bloc { grid-column: span 5; } .types { grid-column: span 7; } .chrono { grid-column: span 12; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--bord); }
+  th { color:var(--doux); font-weight:600; }
+  .badge { padding:2px 8px; border-radius:20px; font-size:12px; font-weight:600; }
+  .bloquer { background:#f8514933; color:var(--rouge); } .ignorer { background:#2ea04333; color:var(--vert); }
+  .journaliser { background:#d2992233; color:var(--orange); } .deja_bloquee, .debloquer, .rejeter { background:#388bfd33; color:var(--bleu); }
+  .barre { height:18px; background:var(--bleu); border-radius:4px; min-width:2px; }
+  .ligne-type { display:grid; grid-template-columns: 220px 1fr 40px; gap:10px; align-items:center; margin:8px 0; font-size:13px; }
+  button { background:transparent; color:var(--texte); border:1px solid var(--bord); border-radius:6px; padding:3px 10px; cursor:pointer; }
+  button:hover { border-color:var(--bleu); }
+  input { background:var(--fond); color:var(--texte); border:1px solid var(--bord); border-radius:6px; padding:4px 8px; }
+  .vide { color:var(--doux); font-style:italic; }
+  @media (max-width: 900px) { .kpis, .eqs { grid-template-columns:1fr 1fr; } .bloc, .types { grid-column: span 12; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🛡️ SentinelLab <span>— mini-SOC d'auto-défense (détection → décision → réponse)</span></h1>
+  <div><span id="etatConnexion" class="pastille ko"></span><span id="heure">--:--:--</span></div>
+</header>
+
+<main>
+  <section class="kpis">
+    <div class="carte kpi"><div class="lib">Alertes reçues</div><div class="val" id="kAlertes">0</div></div>
+    <div class="carte kpi"><div class="lib">IP bloquées maintenant</div><div class="val" id="kBloquees" style="color:var(--rouge)">0</div></div>
+    <div class="carte kpi"><div class="lib">Faux positifs évités (liste blanche)</div><div class="val" id="kIgnorees" style="color:var(--vert)">0</div></div>
+    <div class="carte kpi"><div class="lib">Délai moyen détection → blocage</div><div class="val" id="kDelai">–</div></div>
+  </section>
+
+  <section class="eqs" id="equipements"></section>
+
+  <section class="carte bloc">
+    <h2>Liste noire (pare-feu de la cible)</h2>
+    <div style="margin-bottom:8px;font-size:13px;color:var(--doux)">Token pour débloquer :
+      <input id="token" type="password" placeholder="SENTINEL_TOKEN" size="18"></div>
+    <table><thead><tr><th>IP</th><th>Expire dans</th><th>Agent</th><th></th></tr></thead>
+      <tbody id="blocages"></tbody></table>
+  </section>
+
+  <section class="carte types">
+    <h2>Alertes par type d'attaque</h2>
+    <div id="types"></div>
+  </section>
+
+  <section class="carte chrono">
+    <h2>Chronologie des décisions (40 dernières)</h2>
+    <table><thead><tr><th>Reçue</th><th>IP source</th><th>Attaque détectée</th><th>Gravité</th>
+      <th>Décision</th><th>Raison</th><th>Résultat de la réponse</th><th>Délai</th></tr></thead>
+      <tbody id="evenements"></tbody></table>
+  </section>
+</main>
+
+<script>
+// Échappe le texte pour éviter l'injection HTML (les données viennent du réseau)
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+const minSec = s => s == null ? "∞" : `${Math.floor(s/60)} min ${String(s%60).padStart(2,"0")} s`;
+
+async function rafraichir() {
+  try {
+    const r = await fetch("/api/etat");
+    const d = await r.json();
+    document.getElementById("etatConnexion").className = "pastille ok";
+    document.getElementById("heure").textContent = d.heure;
+
+    const c = d.compteurs;
+    const total = Object.entries(c).filter(([a]) => a !== "debloquer").reduce((s, [, n]) => s + n, 0);
+    document.getElementById("kAlertes").textContent = total;
+    document.getElementById("kBloquees").textContent = d.blocages.length;
+    document.getElementById("kIgnorees").textContent = c.ignorer || 0;
+    document.getElementById("kDelai").textContent = d.delai_moyen_ms == null ? "–" :
+      (d.delai_moyen_ms < 1000 ? d.delai_moyen_ms + " ms" : (d.delai_moyen_ms/1000).toFixed(1) + " s");
+
+    document.getElementById("equipements").innerHTML = d.equipements.map(e => `
+      <div class="carte eq">
+        <div class="nom"><span class="pastille ${e.en_ligne ? "ok" : "ko"}"></span>${esc(e.nom)}</div>
+        <div class="ip">${esc(e.ip)}</div>
+        <div style="color:var(--doux);font-size:13px;margin-top:4px">${esc(e.role)}</div>
+        <div style="font-size:13px;margin-top:6px">${e.en_ligne ? "en ligne" : "hors ligne"}
+          ${e.latence_ms != null ? " · " + e.latence_ms + " ms" : ""}
+          ${e.suricata ? " · Suricata : " + esc(e.suricata) : ""}
+          ${e.pare_feu != null ? " · pare-feu : " + (e.pare_feu ? "actif" : "absent") : ""}</div>
+      </div>`).join("");
+
+    document.getElementById("blocages").innerHTML = d.blocages.length ? d.blocages.map(b => `
+      <tr><td style="font-family:monospace">${esc(b.ip)}</td><td>${minSec(b.expire_dans)}</td>
+      <td>${esc(b.agent)}</td><td><button onclick="debloquer('${esc(b.ip)}')">Débloquer</button></td></tr>`).join("")
+      : `<tr><td colspan="4" class="vide">Aucune IP bloquée</td></tr>`;
+
+    const max = Math.max(1, ...d.par_type.map(t => t.n));
+    document.getElementById("types").innerHTML = d.par_type.length ? d.par_type.map(t => `
+      <div class="ligne-type"><span>${esc(t.signature)}</span>
+      <div class="barre" style="width:${100 * t.n / max}%"></div><b>${t.n}</b></div>`).join("")
+      : `<div class="vide">Aucune alerte pour l'instant</div>`;
+
+    document.getElementById("evenements").innerHTML = d.evenements.length ? d.evenements.map(e => `
+      <tr><td>${esc((e.recu_le || "").slice(11))}</td><td style="font-family:monospace">${esc(e.ip_source)}</td>
+      <td>${esc(e.signature)}${e.port_dest ? " (port " + e.port_dest + ")" : ""}</td><td>${esc(e.gravite ?? "")}</td>
+      <td><span class="badge ${esc(e.action)}">${esc(e.action)}</span></td><td>${esc(e.raison)}</td>
+      <td>${esc(e.resultat)}</td><td>${e.delai_ms != null ? e.delai_ms + " ms" : ""}</td></tr>`).join("")
+      : `<tr><td colspan="8" class="vide">En attente d'alertes…</td></tr>`;
+  } catch (err) {
+    document.getElementById("etatConnexion").className = "pastille ko";
+  }
+}
+
+async function debloquer(ip) {
+  const token = document.getElementById("token").value;
+  const r = await fetch(`/api/debloquer/${ip}`, { method: "POST", headers: { "Authorization": `Bearer ${token}` } });
+  if (!r.ok) document.getElementById("token").style.borderColor = "var(--rouge)";
+  rafraichir();
+}
+
+rafraichir();
+setInterval(rafraichir, 2000);   // interrogation toutes les 2 secondes
+</script>
+</body>
+</html>

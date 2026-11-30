@@ -1,0 +1,27 @@
+# Pipeline CI SentinelLab : à chaque push et pull request vers main
+name: CI SentinelLab
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  qualite-et-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Installer les outils
+        run: pip install flake8 pytest pyyaml flask requests
+      - name: Lint (style et erreurs Python)
+        run: flake8 --max-line-length 110 soc cible tests
+      - name: Validation des fichiers YAML
+        run: python -c "import yaml; [yaml.safe_load(open(f, encoding='utf-8')) for f in ['soc/playbook.yaml','soc/inventory.yaml']]; print('YAML OK')"
+      - name: Validation du pare-feu nftables (syntaxe)
+        run: sudo apt-get install -y nftables && sudo nft -c -f cible/sentinel.nft && echo "nftables OK"
+      - name: Tests de non-régression du SOAR
+        run: pytest -v tests

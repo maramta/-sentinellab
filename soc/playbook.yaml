@@ -1,0 +1,20 @@
+# Playbook SOAR SentinelLab : « que faire quand une alerte arrive ? »
+# Modifier ce fichier change le comportement sans toucher au code (déclaratif).
+
+liste_blanche:          # jamais bloquées (évite les faux positifs sur l'admin)
+  - 192.168.110.1       # PC Windows hôte (administrateur, dashboard)
+  - 192.168.110.2       # passerelle NAT VMware
+  - 192.168.110.10      # le SOC lui-même
+
+regles:                 # clé = gravité Suricata (champ « priority » des règles)
+  1:                    # grave : force brute SSH
+    action: bloquer
+    duree: 600          # secondes (10 min)
+  2:                    # moyen : scan de ports
+    action: bloquer
+    duree: 300          # secondes (5 min)
+  3:                    # faible : scanner web
+    action: journaliser
+
+defaut:
+  action: journaliser

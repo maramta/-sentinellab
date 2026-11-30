@@ -1,0 +1,18 @@
+#!/usr/sbin/nft -f
+# Pare-feu SentinelLab (VM cible)
+# Table dédiée au projet : elle ne touche pas aux autres règles du système.
+
+table inet sentinel {
+    # Liste noire remplie par l'API de l'agent.
+    # « flags timeout » : chaque IP sort toute seule de la liste à la fin de sa durée.
+    set liste_noire {
+        type ipv4_addr
+        flags timeout
+    }
+
+    chain input {
+        # priorité -10 : passe avant les règles « filter » habituelles
+        type filter hook input priority -10; policy accept;
+        ip saddr @liste_noire counter drop
+    }
+}
