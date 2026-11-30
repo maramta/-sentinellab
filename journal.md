@@ -35,3 +35,26 @@
 - 17h22 : l'étudiant a réinstallé VMware. Vérification réelle : VMware Workstation 17.6.1 enregistré ; services `VMAuthdService`, `VMnetDHCP` et `VMware NAT Service` démarrés ; pilotes `vmx86`, `vmnet*` et `vmci` en marche ; cartes VMnet1 (192.168.233.1/24) et **VMnet8 NAT (192.168.110.1/24)** actives.
 - Plan d'adressage choisi sur VMnet8 : soc = 192.168.110.10, cible = .20, attaquant = .30, passerelle NAT VMware = .2.
 - `etude.md` rédigé (problématique, besoins, architecture, VM, technologies, planning, risques).
+
+## 2026-11-30 (17h25 – 17h40) – Étape 5 : écriture du code (validation de l'étude : « ok »)
+
+**Travail réalisé**
+- `cible/agent.py` (lecture de eve.json + webhook + API REST nftables), `cible/sentinel.nft`, `cible/sentinel.rules` (3 règles Suricata), service systemd.
+- `soc/soar.py` (webhook, décision, appel REST, SQLite, collecte parallèle, dashboard), `soc/decision.py`, `playbook.yaml`, `inventory.yaml`, `templates/dashboard.html`.
+- `attaquant/attaque.sh`, scripts `deploiement/01` à `05`, `tests/test_decision.py`, `.github/workflows/ci.yml`, modèle de PR, `.gitignore`, `.env.example`, `README.md`.
+
+**Tests réels sur le PC Windows (pas encore sur les VM)**
+- `pytest` : **9 tests réussis** (blocage selon la gravité, liste blanche, idempotence, IP invalide, CIDR, SOC protégé, inventaire).
+- `py_compile` de `soar.py` et `agent.py` : OK.
+- SOAR lancé en local (port 5055, base temporaire) :
+  - alerte sans token → **401** ;
+  - force brute (gravité 1) → décision `bloquer` 600 s, résultat `ECHEC (agent injoignable : ConnectTimeout)`. C'est le comportement attendu : les VM n'existent pas encore, et la gestion d'erreur par timeout fonctionne ;
+  - IP 192.168.110.1 → `ignorer` (liste blanche) ;
+  - Nikto (gravité 3) → `journaliser` ;
+  - `/api/etat` renvoie les compteurs `{bloquer: 1, ignorer: 1, journaliser: 1}` ; le dashboard `/` répond 200 (8 387 octets).
+- **Correction** : le délai détection → blocage était aussi calculé pour un blocage en échec. Il ne l'est plus que si le résultat commence par « OK ».
+
+**Git** : dépôt local initialisé (identité locale maramta <tawelimaram44@gmail.com>), 2 commits (`docs:` puis `feat:`). Le token est dans `.env`, ignoré par Git (vérifié avec `git check-ignore`).
+
+**Problème** : l'extension Chrome de Claude n'est pas connectée, donc impossible de créer le dépôt GitHub moi-même. L'étudiant doit le créer à la main.
+- Clé SSH `~/.ssh/sentinellab_ed25519` générée sur l'hôte pour se connecter aux VM sans mot de passe.

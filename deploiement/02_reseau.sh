@@ -25,7 +25,8 @@ iface $IFACE inet static
     address $IP/24
     gateway 192.168.110.2
 NET
-echo "nameserver 192.168.110.2" > /etc/resolv.conf   # DNS = passerelle NAT VMware
+# DNS = passerelle NAT VMware (.head : conservé même si dhcpcd réécrit resolv.conf)
+echo "nameserver 192.168.110.2" | tee /etc/resolv.conf.head > /etc/resolv.conf
 
 # Un clone garde l'identité de l'original : on la régénère
 rm -f /etc/machine-id /var/lib/dbus/machine-id && systemd-machine-id-setup
