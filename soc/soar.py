@@ -6,8 +6,8 @@ Il fournit aussi le dashboard (interface northbound) et surveille l'état des
 machines de l'inventaire en parallèle (télémétrie pull).
 """
 import os
-import socket
 import sqlite3
+import subprocess
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -123,9 +123,14 @@ def recevoir_alerte():
     with verrou:
         decision = decider(alerte, playbook, set(blocages_actifs))
         resultat = "-"
-        if decision["action"] == "bloquer":
+        # « deja_bloquee » : on réémet quand même l'ordre (PUT idempotent). Ainsi,
+        # si la mémoire du SOC et le pare-feu de l'agent se sont désynchronisés,
+        # le blocage se répare tout seul. L'agent reste la source de vérité.
+        if decision["action"] in ("bloquer", "deja_bloquee"):
             agent = agent_de(alerte.get("capteur"))
-            resultat = bloquer(agent, alerte["ip_source"], decision["duree"]) if agent \
+            duree = decision["duree"] or int(playbook["regles"].get(alerte.get("gravite"),
+                    playbook["regles"].get(str(alerte.get("gravite")), {})).get("duree", 300))
+            resultat = bloquer(agent, alerte["ip_source"], duree) if agent \
                 else "ECHEC (aucun agent)"
         delai = delai_ms(alerte.get("horodatage")) if resultat.startswith("OK") else None
         with db() as con:
@@ -144,18 +149,23 @@ def recevoir_alerte():
 # ---------- Télémétrie pull : état des machines en parallèle ----------
 
 def verifier(eq):
-    """Interroge une machine : API /api/sante si elle en a une, sinon port SSH."""
+    """Interroge une machine : API /api/sante si elle en a une, sinon simple ping.
+
+    On utilise un ping ICMP (et non une connexion TCP sur le port 22) pour les
+    machines sans API : cela évite que la surveillance déclenche elle-même la
+    règle « force brute SSH » sur la cible.
+    """
     debut = time.time()
     etat = {"nom": eq["nom"], "ip": eq["ip"], "role": eq["role"], "en_ligne": False}
     try:
         if eq.get("api"):
             r = appeler_agent("GET", eq, "/api/sante")
             etat.update(r.json(), en_ligne=r.ok)
-            blocs = appeler_agent("GET", eq, "/api/blocages").json()
-            etat["blocages"] = blocs
+            etat["blocages"] = appeler_agent("GET", eq, "/api/blocages").json()
         else:
-            with socket.create_connection((eq["ip"], 22), timeout=2):
-                etat["en_ligne"] = True
+            ping = subprocess.run(["ping", "-c", "1", "-W", "1", eq["ip"]],
+                                  capture_output=True)
+            etat["en_ligne"] = ping.returncode == 0
     except (OSError, requests.RequestException, ValueError):
         pass
     etat["latence_ms"] = int((time.time() - debut) * 1000)

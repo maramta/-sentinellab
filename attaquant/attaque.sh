@@ -7,10 +7,12 @@ case "$1" in
   scan)   # scan SYN des 1000 premiers ports -> règle « Scan de ports » (gravité 2)
     echo ">> Scan de ports vers $CIBLE"
     sudo nmap -sS -T4 -p 1-1000 "$CIBLE" ;;
-  ssh)    # force brute SSH avec une petite liste -> règle « Force brute SSH » (gravité 1)
-    echo ">> Force brute SSH vers $CIBLE (utilisateur admin)"
-    printf "123456\npassword\nazerty\nadmin123\nqwerty\nletmein\nsoleil\ntunisie\niset2026\nroot\n" > /tmp/mots.txt
-    hydra -l admin -P /tmp/mots.txt -t 4 -W 1 "ssh://$CIBLE" ;;
+  ssh)    # simulation de force brute SSH -> règle « Force brute SSH » (gravité 1)
+    # La détection repose sur le NOMBRE de connexions, pas sur le contenu :
+    # on génère donc 15 chaînes factices (essai-1, essai-2, …) avec seq.
+    echo ">> Simulation de force brute SSH vers $CIBLE (utilisateur soc)"
+    seq -f "essai-%g" 15 > /tmp/essais.txt
+    hydra -l soc -P /tmp/essais.txt -t 4 -W 1 "ssh://$CIBLE" ;;
   web)    # requête avec le User-Agent du scanner Nikto -> gravité 3 (journalisée seulement)
     echo ">> Scanner web vers $CIBLE"
     curl -s -o /dev/null -w "HTTP %{http_code}\n" -A "Mozilla/5.00 (Nikto/2.5.0)" "http://$CIBLE/" ;;
