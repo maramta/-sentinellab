@@ -4,9 +4,11 @@
 CIBLE=${CIBLE:-192.168.110.20}
 
 case "$1" in
-  scan)   # scan SYN des 1000 premiers ports -> règle « Scan de ports » (gravité 2)
+  scan)   # scan SYN -> règle « Scan de ports » (gravité 2)
+    # --max-retries 1 et --host-timeout : le scan reste court même quand
+    # la cible se met à bloquer (sinon nmap réessaie longuement).
     echo ">> Scan de ports vers $CIBLE"
-    sudo nmap -sS -T4 -p 1-1000 "$CIBLE" ;;
+    sudo nmap -sS -T4 --max-retries 1 --host-timeout 30s -p 1-500 "$CIBLE" ;;
   ssh)    # simulation de force brute SSH -> règle « Force brute SSH » (gravité 1)
     # La détection repose sur le NOMBRE de connexions, pas sur le contenu :
     # on génère donc 15 chaînes factices (essai-1, essai-2, …) avec seq.
